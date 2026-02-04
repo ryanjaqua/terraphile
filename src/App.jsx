@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import api, { setAuthToken } from './api.js';
 
 // Complete Species Database with geographic data
 const speciesDatabase = {
@@ -3692,41 +3693,48 @@ const AuthScreen = ({ onLogin, onRegister }) => {
     bio: '',
   });
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     setError('');
+    setLoading(true);
 
-    if (mode === 'register') {
-      if (!formData.email || !formData.password || !formData.displayName) {
-        setError('Please fill in all required fields');
-        return;
+    try {
+      if (mode === 'register') {
+        if (!formData.email || !formData.password || !formData.displayName) {
+          setError('Please fill in all required fields');
+          setLoading(false);
+          return;
+        }
+        if (formData.password !== formData.confirmPassword) {
+          setError('Passwords do not match');
+          setLoading(false);
+          return;
+        }
+        if (formData.password.length < 6) {
+          setError('Password must be at least 6 characters');
+          setLoading(false);
+          return;
+        }
+        await onRegister({
+          email: formData.email,
+          password: formData.password,
+          displayName: formData.displayName,
+          location: formData.location,
+          bio: formData.bio,
+        });
+      } else {
+        if (!formData.email || !formData.password) {
+          setError('Please enter email and password');
+          setLoading(false);
+          return;
+        }
+        await onLogin(formData.email, formData.password);
       }
-      if (formData.password !== formData.confirmPassword) {
-        setError('Passwords do not match');
-        return;
-      }
-      if (formData.password.length < 6) {
-        setError('Password must be at least 6 characters');
-        return;
-      }
-      onRegister({
-        id: Date.now(),
-        email: formData.email,
-        displayName: formData.displayName,
-        location: formData.location,
-        bio: formData.bio,
-        avatar: null,
-        joinDate: new Date().toISOString().split('T')[0],
-        isAdmin: false,
-      });
-    } else {
-      if (!formData.email || !formData.password) {
-        setError('Please enter email and password');
-        return;
-      }
-      // Simulate login (in real app, would verify credentials)
-      onLogin(formData.email);
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.');
     }
+    setLoading(false);
   };
 
   return (
@@ -3855,9 +3863,10 @@ const AuthScreen = ({ onLogin, onRegister }) => {
 
             <button
               onClick={handleSubmit}
-              className="w-full py-3 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-semibold rounded-xl shadow-lg shadow-teal-500/25 hover:shadow-teal-500/40 hover:-translate-y-0.5 transition-all"
+              disabled={loading}
+              className="w-full py-3 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-semibold rounded-xl shadow-lg shadow-teal-500/25 hover:shadow-teal-500/40 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {mode === 'login' ? 'Sign In' : 'Create Account'}
+              {loading ? '...' : mode === 'login' ? 'Sign In' : 'Create Account'}
             </button>
           </div>
 
@@ -4033,14 +4042,27 @@ const FeedbackManagementPage = ({ feedback, setFeedback }) => {
     return f.type === filter;
   });
 
-  const handleStatusChange = (id, newStatus) => {
+  const handleStatusChange = async (id, newStatus) => {
+    try {
+      await api.feedback.updateStatus(id, newStatus);
+    } catch (error) {
+      console.error('Failed to update status:', error);
+    }
     setFeedback(prev => prev.map(f => 
-      f.id === id ? { ...f, status: newStatus } : f
+      (f._id || f.id) === id ? { ...f, status: newStatus } : f
     ));
+    if (selectedFeedback && (selectedFeedback._id || selectedFeedback.id) === id) {
+      setSelectedFeedback(prev => ({ ...prev, status: newStatus }));
+    }
   };
 
-  const handleDelete = (id) => {
-    setFeedback(prev => prev.filter(f => f.id !== id));
+  const handleDelete = async (id) => {
+    try {
+      await api.feedback.delete(id);
+    } catch (error) {
+      console.error('Failed to delete feedback:', error);
+    }
+    setFeedback(prev => prev.filter(f => (f._id || f.id) !== id));
     setSelectedFeedback(null);
   };
 
@@ -4140,9 +4162,9 @@ const FeedbackManagementPage = ({ feedback, setFeedback }) => {
           ) : (
             filteredFeedback.map(item => (
               <GlassCard
-                key={item.id}
+                key={item._id || item.id}
                 className={`p-4 cursor-pointer transition-all ${
-                  selectedFeedback?.id === item.id ? 'ring-2 ring-violet-400' : ''
+                  (selectedFeedback?._id || selectedFeedback?.id) === (item._id || item.id) ? 'ring-2 ring-violet-400' : ''
                 }`}
                 onClick={() => setSelectedFeedback(item)}
               >
@@ -4217,7 +4239,7 @@ const FeedbackManagementPage = ({ feedback, setFeedback }) => {
                     {['new', 'reviewed', 'resolved'].map(status => (
                       <button
                         key={status}
-                        onClick={() => handleStatusChange(selectedFeedback.id, status)}
+                        onClick={() => handleStatusChange(selectedFeedback._id || selectedFeedback.id, status)}
                         className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
                           selectedFeedback.status === status
                             ? statusColors[status] + ' ring-2 ring-offset-1'
@@ -4232,7 +4254,7 @@ const FeedbackManagementPage = ({ feedback, setFeedback }) => {
 
                 <div className="pt-4 border-t border-slate-200">
                   <button
-                    onClick={() => handleDelete(selectedFeedback.id)}
+                    onClick={() => handleDelete(selectedFeedback._id || selectedFeedback.id)}
                     className="w-full py-2 bg-red-50 text-red-600 rounded-xl text-sm font-medium hover:bg-red-100 transition-colors"
                   >
                     🗑️ Delete Feedback
@@ -4505,21 +4527,10 @@ const ProfilePage = ({ user, setUser, onLogout, userCollection }) => {
 export default function TerraphileApp() {
   // User authentication state
   const [user, setUser] = useState(null); // null = not logged in
+  const [authLoading, setAuthLoading] = useState(true); // Loading on initial token check
   
-  // All registered users (in real app, this would be in a database)
-  const [allUsers, setAllUsers] = useState([
-    // Default admin user
-    {
-      id: 1,
-      email: 'admin@terraphile.com',
-      displayName: 'Admin',
-      location: 'System',
-      bio: 'Platform administrator',
-      avatar: null,
-      joinDate: '2024-01-01',
-      isAdmin: true,
-    }
-  ]);
+  // All registered users (loaded from API for admin)
+  const [allUsers, setAllUsers] = useState([]);
   
   // App state
   const [currentPage, setCurrentPage] = useState('home');
@@ -4534,80 +4545,157 @@ export default function TerraphileApp() {
   
   // Feedback state
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
-  const [feedback, setFeedback] = useState([
-    // Sample feedback for demo
-    { id: 1, type: 'suggestion', message: 'It would be great to have a mobile app!', user: { displayName: 'PlantLover', email: 'plant@example.com' }, status: 'new', createdAt: '2024-01-15T10:30:00Z' },
-    { id: 2, type: 'bug', message: 'The search filter resets when I go back to the species page.', user: { displayName: 'CycadFan', email: 'cycad@example.com' }, status: 'reviewed', createdAt: '2024-01-14T15:45:00Z' },
-    { id: 3, type: 'praise', message: 'Love this site! Finally a proper database for cycad collectors. The globe view is amazing!', user: { displayName: 'GreenThumb', email: 'green@example.com' }, status: 'resolved', createdAt: '2024-01-13T09:00:00Z' },
-  ]);
+  const [feedback, setFeedback] = useState([]);
 
-  const handleSubmitFeedback = (newFeedback) => {
-    setFeedback(prev => [newFeedback, ...prev]);
+  // Check for existing token on mount
+  useEffect(() => {
+    const checkAuth = async () => {
+      const token = localStorage.getItem('authToken');
+      if (token) {
+        try {
+          setAuthToken(token);
+          const { user: userData } = await api.auth.me();
+          setUser(userData);
+          await loadUserData(userData);
+        } catch (error) {
+          console.error('Token expired or invalid:', error);
+          setAuthToken(null);
+        }
+      }
+      setAuthLoading(false);
+    };
+    checkAuth();
+  }, []);
+
+  // Load user-specific data after login
+  const loadUserData = async (userData) => {
+    try {
+      // Load collection
+      const plants = await api.collection.getAll();
+      setUserCollection(plants);
+
+      // Load species edits
+      const edits = await api.species.getEdits();
+      setEditedSpecies(edits);
+
+      // Load hero images
+      const heroes = await api.images.getHeroes();
+      setHeroImages(heroes);
+
+      // Load gallery images  
+      const gallery = await api.images.getGallery();
+      setPhotos(gallery);
+
+      // Load custom species
+      const custom = await api.species.getCustom();
+      setCustomSpecies(custom);
+
+      // Admin-only: load feedback and users
+      if (userData.isAdmin) {
+        try {
+          const fb = await api.feedback.getAll();
+          setFeedback(fb);
+          const users = await api.users.getAll();
+          setAllUsers(users);
+        } catch (e) {
+          console.error('Failed to load admin data:', e);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load user data:', error);
+    }
+  };
+
+  const handleSubmitFeedback = async (newFeedback) => {
+    try {
+      const saved = await api.feedback.submit({
+        type: newFeedback.type,
+        message: newFeedback.message
+      });
+      setFeedback(prev => [saved, ...prev]);
+    } catch (error) {
+      console.error('Failed to submit feedback:', error);
+      // Fallback to local state
+      setFeedback(prev => [newFeedback, ...prev]);
+    }
   };
 
   // Handle user registration
-  const handleRegister = (userData) => {
-    // Add user to allUsers list
-    const newUser = { ...userData, isAdmin: false };
-    setAllUsers(prev => [...prev, newUser]);
-    setUser(newUser);
-    // Initialize empty collection for new user
-    setUserCollection([]);
-  };
-
-  // Handle user login (simplified - in real app would verify credentials)
-  const handleLogin = (email) => {
-    // Check if user exists in allUsers
-    const existingUser = allUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
-    
-    if (existingUser) {
-      setUser(existingUser);
-      // Load sample collection for demo
-      setUserCollection([
-        { id: 1, speciesId: 1, speciesName: "Cycas revoluta", nickname: "Front Yard Sago", datePurchased: "2024-03-15", sizePurchased: '12"', pricePaid: 89.99, notes: "Healthy specimen from local nursery" },
-        { id: 2, speciesId: 104, speciesName: "Encephalartos ferox", nickname: "Backyard Beauty", datePurchased: "2023-11-20", sizePurchased: '6"', pricePaid: 450.00, notes: "Imported from South Africa" },
-      ]);
-    } else {
-      // Create new user if not found
-      const newUser = {
-        id: Date.now(),
-        email: email,
-        displayName: email.split('@')[0],
-        location: '',
-        bio: '',
-        avatar: null,
-        joinDate: new Date().toISOString().split('T')[0],
-        isAdmin: false,
-      };
-      setAllUsers(prev => [...prev, newUser]);
+  const handleRegister = async (userData) => {
+    try {
+      const { user: newUser, token } = await api.auth.register({
+        email: userData.email,
+        password: userData.password,
+        displayName: userData.displayName,
+        location: userData.location || '',
+        bio: userData.bio || ''
+      });
+      setAuthToken(token);
       setUser(newUser);
       setUserCollection([]);
+    } catch (error) {
+      throw error; // Let AuthScreen handle the error
+    }
+  };
+
+  // Handle user login
+  const handleLogin = async (email, password) => {
+    try {
+      const { user: loggedInUser, token } = await api.auth.login({ email, password });
+      setAuthToken(token);
+      setUser(loggedInUser);
+      await loadUserData(loggedInUser);
+    } catch (error) {
+      throw error; // Let AuthScreen handle the error
     }
   };
 
   // Handle logout
   const handleLogout = () => {
+    setAuthToken(null);
     setUser(null);
+    setUserCollection([]);
+    setFeedback([]);
+    setAllUsers([]);
     setCurrentPage('home');
     setSelectedSpecies(null);
   };
 
   // Update user (including admin status changes)
-  const handleUpdateUser = (updatedUser) => {
-    setAllUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u));
-    // If updating current user, update that too
-    if (user && user.id === updatedUser.id) {
-      setUser(updatedUser);
+  const handleUpdateUser = async (updatedUser) => {
+    try {
+      if (user && user._id === updatedUser._id) {
+        const updated = await api.users.updateProfile({
+          displayName: updatedUser.displayName,
+          location: updatedUser.location,
+          bio: updatedUser.bio,
+          avatar: updatedUser.avatar
+        });
+        setUser(updated);
+      }
+      setAllUsers(prev => prev.map(u => (u._id || u.id) === (updatedUser._id || updatedUser.id) ? updatedUser : u));
+    } catch (error) {
+      console.error('Failed to update user:', error);
+      // Fallback to local state
+      setAllUsers(prev => prev.map(u => (u._id || u.id) === (updatedUser._id || updatedUser.id) ? updatedUser : u));
+      if (user && (user._id || user.id) === (updatedUser._id || updatedUser.id)) {
+        setUser(updatedUser);
+      }
     }
   };
 
   // Update species (for inline editing on species detail page)
-  const handleUpdateSpecies = (speciesId, updates) => {
+  const handleUpdateSpecies = async (speciesId, updates) => {
+    try {
+      await api.species.updateSpecies(speciesId, updates);
+    } catch (error) {
+      console.error('Failed to save species edit to API:', error);
+    }
+    // Always update local state for immediate UI
     setEditedSpecies(prev => ({
       ...prev,
       [speciesId]: { ...(prev[speciesId] || {}), ...updates }
     }));
-    // Also update selectedSpecies so the UI reflects the change immediately
     if (selectedSpecies && selectedSpecies.id === speciesId) {
       setSelectedSpecies(prev => ({ ...prev, ...updates }));
     }
@@ -4623,6 +4711,20 @@ export default function TerraphileApp() {
       .map(s => editedSpecies[s.id] ? { ...s, ...editedSpecies[s.id] } : s);
     return [...builtIn, ...customSpecies];
   }, [customSpecies, editedSpecies, deletedSpeciesIds]);
+
+  // Show loading screen while checking auth token
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-teal-400 to-emerald-500 shadow-lg shadow-teal-500/30 mb-4 animate-pulse">
+            <span className="text-4xl">❧</span>
+          </div>
+          <p className="text-slate-400 mt-4">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   // Show auth screen if not logged in
   if (!user) {

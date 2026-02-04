@@ -11,6 +11,7 @@ import userRoutes from './routes/users.js';
 import speciesRoutes from './routes/species.js';
 import collectionRoutes from './routes/collection.js';
 import imageRoutes from './routes/images.js';
+import feedbackRoutes from './routes/feedback.js';
 
 dotenv.config();
 
@@ -38,6 +39,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/species', speciesRoutes);
 app.use('/api/collection', collectionRoutes);
 app.use('/api/images', imageRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

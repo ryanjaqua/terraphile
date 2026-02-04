@@ -160,12 +160,32 @@ export const images = {
   })
 };
 
+// ============ FEEDBACK ============
+export const feedback = {
+  getAll: () => apiFetch('/feedback'),
+
+  submit: (data) => apiFetch('/feedback', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+
+  updateStatus: (id, status) => apiFetch(`/feedback/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status })
+  }),
+
+  delete: (id) => apiFetch(`/feedback/${id}`, {
+    method: 'DELETE'
+  })
+};
+
 export default {
   auth,
   users,
   collection,
   species,
   images,
+  feedback,
   setAuthToken,
   getAuthToken
 };
